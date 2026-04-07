@@ -6,84 +6,95 @@ import pytesseract
 from gtts import gTTS
 from utils.agent import StrictMedicalAnalyzer
 
-# --- CONFIGURATION ---
-st.set_page_config(page_title="Medical Analyzer", layout="centered")
+# --- UI Setup ---
+st.set_page_config(page_title="Medical Report Analyzer", layout="wide")
 
-# Streamlit handles file uploads in memory, no need for UPLOAD_FOLDER
+# This mimics your "static" folder needs
 STATIC_FOLDER = 'static'
 os.makedirs(STATIC_FOLDER, exist_ok=True)
 
-# --- HELPER FUNCTIONS ---
-
-def speak_text(text):
-    try:
-        audio_path = os.path.join(STATIC_FOLDER, 'output.mp3')
-        tts = gTTS(text=text, lang='en', slow=False)
-        tts.save(audio_path)
-        return audio_path
-    except Exception as e:
-        st.error(f"Error generating speech: {e}")
-        return None
-
+# --- Your Original Analysis Logic (Restored) ---
 def analyze_report(medical_report):
     try:
-        # Use Streamlit Secrets for your API keys inside your analyzer
         analyzer = StrictMedicalAnalyzer(medical_report)
         response = analyzer.run()
-        
         result = json.loads(response)
         
-        # UI Helper for "Not mentioned"
-        def get_val(key):
-            val = result.get(key)
-            return val if val and str(val).strip() else "Not mentioned"
+        # Helper functions from your original code
+        def get_value(key, default='Not mentioned'):
+            value = result.get(key, '')
+            return value if value and str(value).strip() else default
+        
+        def get_list(key, default='Not mentioned'):
+            items = result.get(key, [])
+            if not items: return default
+            filtered = [str(item).strip() for item in items if item and str(item).strip()]
+            return ', '.join(filtered) if filtered else default
 
-        # Construct the Display
-        st.subheader("Analysis Results")
-        col1, col2 = st.columns(2)
-        with col1:
-            st.write(f"**Name:** {get_val('name')}")
-            st.write(f"**Age:** {get_val('age')}")
-        with col2:
-            st.write(f"**Gender:** {get_val('gender')}")
-            st.write(f"**Diagnosis:** {get_val('diagnosis')}")
+        # Restoring your specific Medicines formatting logic
+        medicines_formatted = []
+        medicines_list = result.get('medicines', [])
+        if medicines_list:
+            for med in medicines_list:
+                if isinstance(med, dict):
+                    name = med.get('name', 'Unknown')
+                    dosage = med.get('dosage', 'Not specified')
+                    duration = med.get('duration', 'Not specified')
+                    medicines_formatted.append(f"{name} - {dosage} for {duration}")
+                else:
+                    medicines_formatted.append(str(med))
+        
+        medicines_text = '; '.join(medicines_formatted) if medicines_formatted else 'Not mentioned'
 
-        st.info(f"**Summary:** {get_val('summary')}")
+        # --- THE INTERFACE YOU LIKE ---
+        # Displaying it in a clean, structured way similar to your result.html
+        st.markdown(f"""
+        ### 📋 Patient Information
+        **Name:** {get_value('name')} | **Age:** {get_value('age')} | **Gender:** {get_value('gender')}
         
-        st.write("**Medicines:**")
-        st.write(result.get('medicines', 'None listed'))
+        ---
+        ### 🩺 Diagnosis & Symptoms
+        **Diagnosis:** {get_value('diagnosis')}
+        **Symptoms:** {get_list('symptoms')}
         
-        st.warning(f"**Warnings:** {result.get('warnings', 'None')}")
+        ### 💊 Treatment
+        **Medicines:** {medicines_text}
         
-        return response # Return raw text for the audio generator
+        ### 💡 Advice & Warnings
+        **Report Advice:** {get_list('report_advice')}
+        **AI Advice:** {get_list('ai_advice')}
+        **Warnings:** {get_list('warnings')}
+        
+        ### 📝 Summary
+        {get_value('summary')}
+        """)
+        
+        return response
     except Exception as e:
-        st.error(f"Analysis failed: {e}")
+        st.error(f"Error in analysis: {str(e)}")
         return None
 
-# --- MAIN UI ---
-st.title("🩺 Medical Report Analyzer")
-st.write("Upload an image or text file of your medical report.")
+# --- Main Page ---
+st.title("Medical Report Analyzer")
 
-uploaded_file = st.file_uploader("Choose a file", type=['txt', 'jpg', 'jpeg', 'png', 'bmp', 'tiff'])
+uploaded_file = st.file_uploader("Upload your report (Image or Text)", type=['txt', 'jpg', 'jpeg', 'png'])
 
-if uploaded_file is not None:
-    # Process File
-    with st.spinner('Processing report...'):
-        file_extension = uploaded_file.name.split('.')[-1].lower()
-        
-        if file_extension in ['txt']:
-            report_text = uploaded_file.read().decode("utf-8")
+if uploaded_file:
+    with st.spinner("Analyzing..."):
+        # Handle file types
+        if uploaded_file.type.startswith('image'):
+            img = Image.open(uploaded_file)
+            st.image(img, width=300)
+            text = pytesseract.image_to_string(img)
         else:
-            # Image OCR
-            image = Image.open(uploaded_file)
-            st.image(image, caption="Uploaded Image", use_container_width=True)
-            report_text = pytesseract.image_to_string(image)
+            text = uploaded_file.read().decode("utf-8")
 
-        # Run Analysis
-        analysis_text = analyze_report(report_text)
-
-        if analysis_text:
-            # Handle Audio
-            audio_file = speak_text(analysis_text)
-            if audio_file:
-                st.audio(audio_file)
+        # Run the logic
+        full_response = analyze_report(text)
+        
+        # Audio Player (Restored)
+        if full_response:
+            audio_path = os.path.join(STATIC_FOLDER, 'output.mp3')
+            tts = gTTS(text=full_response, lang='en')
+            tts.save(audio_path)
+            st.audio(audio_path)

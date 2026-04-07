@@ -1,7 +1,0 @@
-streamlit
-pillow
-pytesseract
-gTTS
-werkzeug
-langchain-groq
-# Add any other internal dependencies your 'StrictMedicalAnalyzer' uses
